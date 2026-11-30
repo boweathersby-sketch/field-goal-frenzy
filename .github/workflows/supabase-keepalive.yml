@@ -1,0 +1,43 @@
+name: Supabase keep-alive
+
+on:
+  schedule:
+    # Once daily, off the hour.
+    # 16:17 UTC = 11:17 AM ET during EST (UTC-5), 12:17 PM ET during EDT (UTC-4).
+    - cron: "17 16 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    name: Ping project API
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: GET /rest/v1/h2h_rooms
+        env:
+          SUPABASE_URL: https://fdmcgupjmjfpraznmsew.supabase.co
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_ANON_KEY:-}" ]; then
+            echo "SUPABASE_ANON_KEY secret is missing"
+            exit 1
+          fi
+          code="$(curl -sS -o /tmp/sb-keepalive-body -w "%{http_code}" \
+            -H "apikey: ${SUPABASE_ANON_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_ANON_KEY}" \
+            -H "Accept: application/json" \
+            "${SUPABASE_URL}/rest/v1/h2h_rooms?select=id&limit=1")"
+          echo "HTTP ${code}"
+          cat /tmp/sb-keepalive-body
+          echo
+          case "${code}" in
+            2*) echo "Keep-alive OK" ;;
+            *)
+              echo "Keep-alive failed: expected 2xx, got ${code}"
+              exit 1
+              ;;
+          esac
